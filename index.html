@@ -11,22 +11,29 @@
         body {
             background-color: #f8fafc;
             font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            overflow-x: hidden; /* 防止頁面水平滾動 */
         }
         
         #canvas-container {
             cursor: crosshair;
-            max-height: 75vh;
-            overflow: auto;
+            height: 70vh; /* 固定高度，讓滾動條出現在容器內 */
+            overflow: auto; /* 允許容器內部滾動 */
             border: 2px dashed #e2e8f0;
             background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
             background-size: 20px 20px;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: border-color 0.3s, background-color 0.3s;
+            position: relative;
         }
         
         #canvas-container.dragover {
             border-color: #3b82f6;
             background-color: #f1f5f9;
-            transform: scale(1.01);
+        }
+
+        /* 確保 Canvas 不會超出容器寬度，除非放大 */
+        #mainCanvas {
+            transform-origin: top left;
+            /* 預設不設寬高，由 JS 控制 */
         }
 
         .magnifier {
@@ -39,12 +46,6 @@
             image-rendering: pixelated;
         }
 
-        .glass-panel {
-            background: rgba(255, 255, 255, 0.8);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-        }
-
         .color-card {
             transition: all 0.2s ease;
         }
@@ -54,17 +55,25 @@
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
         }
 
+        /* Zoom Toolbar */
+        .zoom-toolbar {
+            backdrop-filter: blur(8px);
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid rgba(226, 232, 240, 0.8);
+        }
+
         /* Custom Scrollbar */
         ::-webkit-scrollbar {
-            width: 8px;
-            height: 8px;
+            width: 10px;
+            height: 10px;
         }
         ::-webkit-scrollbar-track {
             background: #f1f5f9;
         }
         ::-webkit-scrollbar-thumb {
             background: #cbd5e1;
-            border-radius: 4px;
+            border-radius: 5px;
+            border: 2px solid #f1f5f9;
         }
         ::-webkit-scrollbar-thumb:hover {
             background: #94a3b8;
@@ -74,94 +83,120 @@
 <body class="min-h-screen flex flex-col p-4 md:p-8">
     <div class="max-w-7xl mx-auto w-full flex-grow">
         <!-- Header -->
-        <header class="mb-10 text-center">
-            <h1 class="text-4xl font-extrabold text-slate-900 tracking-tight mb-3">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight mb-3">
                 <span class="bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-indigo-600">
                     圖片色碼辨識工具
                 </span>
             </h1>
-            <p class="text-slate-500 font-medium">上傳本地圖片，精確擷取像素級色彩資訊</p>
+            <p class="text-slate-500 font-medium">上傳本地圖片，滾動縮放，精確擷取色彩</p>
         </header>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <!-- Left Area -->
-            <div class="lg:col-span-9 space-y-6">
-                <div class="flex flex-col sm:flex-row items-center gap-4">
-                    <label class="w-full sm:w-auto">
+            <div class="lg:col-span-9 space-y-4">
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex">
                         <input type="file" id="fileInput" accept="image/*" class="hidden">
-                        <div class="bg-slate-900 hover:bg-slate-800 text-white px-8 py-3.5 rounded-xl font-bold text-center cursor-pointer shadow-xl shadow-blue-900/10 transition-all flex items-center justify-center gap-2">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
-                            開啟本地圖片
+                        <div class="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl font-bold text-sm cursor-pointer shadow-lg shadow-blue-900/10 transition-all flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+                            開啟圖片
                         </div>
                     </label>
-                    <button id="clearBtn" class="w-full sm:w-auto bg-white hover:bg-slate-50 text-slate-600 px-8 py-3.5 rounded-xl font-bold border border-slate-200 transition-all">
-                        清除畫布
+                    <button id="clearBtn" class="bg-white hover:bg-slate-50 text-slate-600 px-5 py-2.5 rounded-xl font-bold text-sm border border-slate-200 transition-all">
+                        清除
                     </button>
-                    <div id="live-indicator" class="hidden sm:flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-full text-sm font-bold">
-                        <span class="relative flex h-2 w-2">
-                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                            <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                        </span>
-                        即時預覽中
+                    
+                    <!-- Zoom Controls (Desktop visible) -->
+                    <div id="top-zoom-controls" class="hidden md:flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 ml-auto opacity-50 pointer-events-none transition-opacity duration-300">
+                        <button onclick="adjustZoom(-0.1)" class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
+                        </button>
+                        <span id="zoomLevelDisplay" class="text-xs font-mono font-bold text-slate-500 w-12 text-center">100%</span>
+                        <button onclick="adjustZoom(0.1)" class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        </button>
+                        <div class="w-px h-4 bg-slate-200 mx-1"></div>
+                        <button onclick="fitToScreen()" class="px-2 py-1 text-xs font-bold text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                            適應
+                        </button>
+                        <button onclick="resetZoom100()" class="px-2 py-1 text-xs font-bold text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                            1:1
+                        </button>
                     </div>
                 </div>
 
                 <!-- Main Canvas Wrapper -->
-                <div id="canvas-container" class="relative rounded-2xl bg-white p-4 shadow-xl border border-slate-200 flex items-center justify-center min-h-[500px]">
-                    <div id="drop-zone-text" class="text-slate-400 text-center group">
-                        <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
+                <div id="canvas-container" class="relative rounded-2xl bg-white shadow-xl flex items-center justify-center">
+                    
+                    <!-- Floating Zoom Toolbar (Mobile/Overlay) -->
+                    <div id="overlay-zoom-controls" class="zoom-toolbar absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center gap-2 px-2 py-1.5 rounded-full shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none z-10">
+                         <button onclick="adjustZoom(-0.2)" class="p-2 hover:bg-slate-100 rounded-full text-slate-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
+                        </button>
+                        <span id="overlayZoomDisplay" class="text-xs font-mono font-bold text-slate-600 min-w-[3rem] text-center">100%</span>
+                        <button onclick="adjustZoom(0.2)" class="p-2 hover:bg-slate-100 rounded-full text-slate-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                        </button>
+                    </div>
+
+                    <div id="drop-zone-text" class="text-slate-400 text-center group p-8">
+                        <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300 border-2 border-dashed border-slate-200">
                             <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                             </svg>
                         </div>
-                        <p class="text-lg font-semibold text-slate-600">將圖片拖放到此處</p>
-                        <p class="text-sm mt-1">支援 JPG, PNG, WEBP 格式</p>
+                        <p class="text-lg font-semibold text-slate-600">拖放圖片至此</p>
+                        <p class="text-sm mt-1">支援滾輪縮放 (Ctrl + 滾輪)</p>
                     </div>
-                    <canvas id="mainCanvas" class="hidden"></canvas>
+                    <canvas id="mainCanvas" class="hidden shadow-sm"></canvas>
                 </div>
             </div>
 
             <!-- Right Sidebar -->
             <div class="lg:col-span-3 space-y-6">
-                <!-- Locked Color (Clicked) -->
-                <div class="bg-white rounded-2xl shadow-xl p-6 border border-slate-100 ring-1 ring-slate-900/5">
-                    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" fill-rule="evenodd" clip-rule="evenodd"></path></svg>
+                <!-- Locked Color -->
+                <div class="bg-white rounded-2xl shadow-xl p-5 border border-slate-100">
+                    <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
                         選定的顏色
                     </h2>
-                    <div id="selectedColorPreview" class="w-full h-24 rounded-xl border border-slate-100 shadow-inner mb-5 bg-white transition-all duration-300"></div>
+                    <div id="selectedColorPreview" class="w-full h-20 rounded-xl border border-slate-100 shadow-inner mb-4 bg-slate-50 transition-colors duration-300"></div>
                     
-                    <div class="space-y-4">
+                    <div class="space-y-3">
                         <div class="relative">
-                            <label class="block text-xs font-bold text-slate-400 mb-1">HEX</label>
-                            <input id="selectedHex" type="text" readonly class="w-full bg-slate-50 border border-slate-200 rounded-lg py-2.5 px-3 text-sm font-mono font-bold text-slate-700" value="---">
-                            <button onclick="copyElementText('selectedHex')" class="absolute right-2 bottom-1.5 p-1.5 text-slate-400 hover:text-blue-600">
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1">HEX</label>
+                            <input id="selectedHex" type="text" readonly class="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm font-mono font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20" value="---">
+                            <button onclick="copyElementText('selectedHex')" class="absolute right-1 top-6 p-1.5 text-slate-400 hover:text-blue-600 rounded-md hover:bg-blue-50 transition-colors">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
                             </button>
                         </div>
                         <div>
-                            <label class="block text-xs font-bold text-slate-400 mb-1">RGB</label>
-                            <input id="selectedRgb" type="text" readonly class="w-full bg-slate-50 border border-slate-200 rounded-lg py-2.5 px-3 text-sm font-mono text-slate-500" value="---">
+                            <label class="block text-[10px] font-bold text-slate-400 mb-1">RGB</label>
+                            <input id="selectedRgb" type="text" readonly class="w-full bg-slate-50 border border-slate-200 rounded-lg py-2 px-3 text-sm font-mono text-slate-500" value="---">
                         </div>
                     </div>
                 </div>
 
-                <!-- Hover Preview (Mini) -->
-                <div class="bg-slate-900 rounded-2xl shadow-xl p-6 text-white">
-                    <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4">即時預覽</h2>
-                    <div class="flex items-center gap-4">
-                        <div id="hoverColorPreview" class="w-12 h-12 rounded-full border-2 border-slate-700 shadow-lg bg-transparent"></div>
+                <!-- Hover Preview -->
+                <div class="bg-slate-900 rounded-2xl shadow-xl p-5 text-white">
+                    <h2 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">即時預覽</h2>
+                    <div class="flex items-center gap-3">
+                        <div id="hoverColorPreview" class="w-10 h-10 rounded-full border-2 border-slate-700 shadow-lg bg-transparent"></div>
                         <div class="flex-1 overflow-hidden">
-                            <div id="hoverHex" class="text-lg font-mono font-bold truncate">#------</div>
-                            <div id="hoverRgb" class="text-xs text-slate-400 font-mono truncate">rgb(-, -, -)</div>
+                            <div id="hoverHex" class="text-base font-mono font-bold truncate">#------</div>
+                            <div id="hoverRgb" class="text-[10px] text-slate-400 font-mono truncate">rgb(-, -, -)</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- History -->
-                <div class="bg-white rounded-2xl shadow-xl p-6 border border-slate-100">
-                    <h2 class="text-sm font-bold text-slate-400 uppercase tracking-wider mb-4">最近記錄</h2>
-                    <div id="history-list" class="grid grid-cols-4 gap-3">
+                <div class="bg-white rounded-2xl shadow-xl p-5 border border-slate-100">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="text-xs font-bold text-slate-400 uppercase tracking-wider">最近記錄</h2>
+                        <button onclick="clearHistory()" class="text-[10px] text-slate-400 hover:text-red-500 font-bold">清除</button>
+                    </div>
+                    <div id="history-list" class="grid grid-cols-5 gap-2">
                         <!-- History items -->
                     </div>
                 </div>
@@ -170,52 +205,68 @@
     </div>
 
     <!-- Footer -->
-    <footer class="mt-12 py-8 text-center border-t border-slate-200">
-        <p class="text-slate-400 text-sm font-medium">
+    <footer class="mt-8 py-6 text-center border-t border-slate-200">
+        <p class="text-slate-400 text-xs font-medium">
             Powered by <span class="text-slate-600 font-bold">yachang-chung</span> &copy; 2026
         </p>
     </footer>
 
     <!-- Magnifier -->
-    <canvas id="magnifier" class="magnifier rounded-full" width="160" height="160"></canvas>
+    <canvas id="magnifier" class="magnifier rounded-full" width="140" height="140"></canvas>
 
     <!-- Notification -->
-    <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white px-8 py-3 rounded-2xl shadow-2xl opacity-0 transition-all duration-300 translate-y-4 pointer-events-none z-[100] flex items-center gap-2 font-semibold">
-        <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
-        已複製到剪貼簿
+    <div id="toast" class="fixed bottom-10 left-1/2 transform -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-xl shadow-2xl opacity-0 transition-all duration-300 translate-y-4 pointer-events-none z-[100] flex items-center gap-3 text-sm font-semibold">
+        <div class="w-6 h-6 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/></svg>
+        </div>
+        已複製色彩代碼
     </div>
 
     <script>
+        // DOM Elements
         const fileInput = document.getElementById('fileInput');
         const clearBtn = document.getElementById('clearBtn');
         const canvas = document.getElementById('mainCanvas');
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         const canvasContainer = document.getElementById('canvas-container');
         const dropZoneText = document.getElementById('drop-zone-text');
-        const liveIndicator = document.getElementById('live-indicator');
         const magCanvas = document.getElementById('magnifier');
         const magCtx = magCanvas.getContext('2d');
         const toast = document.getElementById('toast');
+        
+        // Zoom UI
+        const topZoomControls = document.getElementById('top-zoom-controls');
+        const overlayZoomControls = document.getElementById('overlay-zoom-controls');
+        const zoomLevelDisplay = document.getElementById('zoomLevelDisplay');
+        const overlayZoomDisplay = document.getElementById('overlayZoomDisplay');
 
-        // Selected Elements
+        // Color Info Elements
         const selPreview = document.getElementById('selectedColorPreview');
         const selHex = document.getElementById('selectedHex');
         const selRgb = document.getElementById('selectedRgb');
-
-        // Hover Elements
         const hovPreview = document.getElementById('hoverColorPreview');
         const hovHex = document.getElementById('hoverHex');
         const hovRgb = document.getElementById('hoverRgb');
-
         const historyList = document.getElementById('history-list');
 
+        // State Variables
         let currentImg = null;
         let history = [];
+        let scale = 1; // 當前縮放倍率
+        const SCALE_STEP = 0.1;
+        const MIN_SCALE = 0.1;
+        const MAX_SCALE = 10.0;
 
-        // File Handlers
+        // --- File Handling ---
         fileInput.addEventListener('change', (e) => processFile(e.target.files[0]));
-        canvasContainer.addEventListener('dragover', (e) => { e.preventDefault(); canvasContainer.classList.add('dragover'); });
+        
+        canvasContainer.addEventListener('dragover', (e) => { 
+            e.preventDefault(); 
+            if (!currentImg) canvasContainer.classList.add('dragover'); 
+        });
+        
         canvasContainer.addEventListener('dragleave', () => canvasContainer.classList.remove('dragover'));
+        
         canvasContainer.addEventListener('drop', (e) => {
             e.preventDefault();
             canvasContainer.classList.remove('dragover');
@@ -237,41 +288,121 @@
         }
 
         function renderImage() {
+            if (!currentImg) return;
+            
+            // 設定 Canvas 內部解析度為圖片原始尺寸
             canvas.width = currentImg.width;
             canvas.height = currentImg.height;
             ctx.drawImage(currentImg, 0, 0);
+            
+            // 顯示 UI
             canvas.classList.remove('hidden');
             dropZoneText.classList.add('hidden');
-            liveIndicator.classList.remove('hidden');
+            
+            // 啟用縮放控制項
+            topZoomControls.classList.remove('opacity-50', 'pointer-events-none');
+            overlayZoomControls.classList.remove('opacity-0', 'pointer-events-none');
+            
+            // 初始自動適應螢幕
+            fitToScreen();
         }
 
         clearBtn.addEventListener('click', () => {
             currentImg = null;
             canvas.classList.add('hidden');
             dropZoneText.classList.remove('hidden');
-            liveIndicator.classList.add('hidden');
             fileInput.value = '';
+            
+            // 禁用縮放控制項
+            topZoomControls.classList.add('opacity-50', 'pointer-events-none');
+            overlayZoomControls.classList.add('opacity-0', 'pointer-events-none');
+            
             resetDisplays();
         });
 
-        function resetDisplays() {
-            selPreview.style.backgroundColor = 'transparent';
-            selHex.value = '---';
-            selRgb.value = '---';
-            hovHex.textContent = '#------';
-            hovRgb.textContent = 'rgb(-, -, -)';
-            hovPreview.style.backgroundColor = 'transparent';
+        // --- Zoom Logic ---
+        
+        function updateZoomDisplay() {
+            const percentage = Math.round(scale * 100) + '%';
+            zoomLevelDisplay.textContent = percentage;
+            overlayZoomDisplay.textContent = percentage;
+            
+            // 關鍵：只改變 CSS 顯示尺寸，不改變 Canvas 內部像素
+            if (currentImg) {
+                canvas.style.width = `${currentImg.width * scale}px`;
+                canvas.style.height = `${currentImg.height * scale}px`;
+            }
         }
 
-        // Mouse Events
+        window.adjustZoom = function(delta) {
+            if (!currentImg) return;
+            const newScale = scale + delta;
+            setScale(newScale);
+        };
+
+        function setScale(value) {
+            scale = Math.min(Math.max(MIN_SCALE, value), MAX_SCALE);
+            updateZoomDisplay();
+        }
+
+        window.resetZoom100 = function() {
+            setScale(1);
+        };
+
+        window.fitToScreen = function() {
+            if (!currentImg) return;
+            const containerRect = canvasContainer.getBoundingClientRect();
+            // 扣除一些 padding
+            const wRatio = (containerRect.width - 40) / currentImg.width;
+            const hRatio = (containerRect.height - 40) / currentImg.height;
+            const fitScale = Math.min(wRatio, hRatio, 1); // 不超過 1:1
+            setScale(fitScale);
+        };
+
+        // 滑鼠滾輪縮放 (支援 Ctrl + 滾輪 或 直接滾輪，視需求而定)
+        canvasContainer.addEventListener('wheel', (e) => {
+            if (!currentImg) return;
+            
+            // 如果按住 Ctrl，執行縮放
+            if (e.ctrlKey) {
+                e.preventDefault();
+                const delta = e.deltaY > 0 ? -SCALE_STEP : SCALE_STEP;
+                setScale(scale + delta);
+            }
+            // 如果沒有按 Ctrl，這裡保留原生滾動行為
+        }, { passive: false });
+
+
+        // --- Interaction Logic ---
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            // 這邊的數學很關鍵：
+            // (ClientX - RectLeft) 取得滑鼠在「縮放後」的畫布上的位置
+            // (canvas.width / rect.width) 計算「原始像素」與「顯示像素」的比例
+            // 兩者相乘，就能得到滑鼠對應到圖片原始的哪個 (x, y) 座標
+            return {
+                x: Math.floor((e.clientX - rect.left) * (canvas.width / rect.width)),
+                y: Math.floor((e.clientY - rect.top) * (canvas.height / rect.height))
+            };
+        }
+
         canvas.addEventListener('mousemove', (e) => {
             if (!currentImg) return;
             const pos = getMousePos(e);
+            
+            // 邊界檢查
+            if (pos.x < 0 || pos.x >= canvas.width || pos.y < 0 || pos.y >= canvas.height) {
+                magCanvas.style.display = 'none';
+                return;
+            }
+
             const pixel = ctx.getImageData(pos.x, pos.y, 1, 1).data;
             const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
             
-            // Update Hover Info
             updateHoverInfo(hex, pixel[0], pixel[1], pixel[2]);
+            
+            // 這裡傳入的是原始座標 (pos.x)，放大鏡會根據原始座標去裁切
             showMagnifier(e.clientX, e.clientY, pos.x, pos.y);
         });
 
@@ -280,24 +411,18 @@
         });
 
         canvas.addEventListener('click', (e) => {
+            if (!currentImg) return;
             const pos = getMousePos(e);
             const pixel = ctx.getImageData(pos.x, pos.y, 1, 1).data;
             const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
             
-            // Lock Selected Color
             lockSelectedColor(hex, pixel[0], pixel[1], pixel[2]);
             copyToClipboard(hex);
             addToHistory(hex);
             showToast();
         });
 
-        function getMousePos(e) {
-            const rect = canvas.getBoundingClientRect();
-            return {
-                x: Math.floor((e.clientX - rect.left) * (canvas.width / rect.width)),
-                y: Math.floor((e.clientY - rect.top) * (canvas.height / rect.height))
-            };
-        }
+        // --- Helper Functions ---
 
         function updateHoverInfo(hex, r, g, b) {
             hovHex.textContent = hex.toUpperCase();
@@ -311,51 +436,84 @@
             selRgb.value = `rgb(${r}, ${g}, ${b})`;
         }
 
-        function showMagnifier(clientX, clientY, x, y) {
+        function resetDisplays() {
+            selPreview.style.backgroundColor = 'transparent';
+            selHex.value = '---';
+            selRgb.value = '---';
+            hovHex.textContent = '#------';
+            hovRgb.textContent = 'rgb(-, -, -)';
+            hovPreview.style.backgroundColor = 'transparent';
+            historyList.innerHTML = '';
+            history = [];
+        }
+
+        function showMagnifier(clientX, clientY, originalX, originalY) {
             magCanvas.style.display = 'block';
+            
+            // 讓放大鏡跟隨滑鼠，但稍微偏移
             magCanvas.style.left = `${clientX + 20}px`;
             magCanvas.style.top = `${clientY - 80}px`;
 
-            const zoomSize = 8;
-            magCtx.imageSmoothingEnabled = false;
-            magCtx.fillStyle = '#f1f5f9';
+            const zoomSize = 9; // 放大鏡內顯示 9x9 的像素區域
+            magCtx.imageSmoothingEnabled = false; // 保持像素化風格
+            
+            // 清除背景
+            magCtx.fillStyle = '#ffffff';
             magCtx.fillRect(0, 0, magCanvas.width, magCanvas.height);
             
+            // 繪製放大的像素
+            // 這裡直接用 originalX, originalY，所以不受外部 CSS zoom 影響，永遠是清晰的
             magCtx.drawImage(
                 canvas,
-                x - (zoomSize/2), y - (zoomSize/2), zoomSize, zoomSize,
+                originalX - (zoomSize/2), originalY - (zoomSize/2), zoomSize, zoomSize,
                 0, 0, magCanvas.width, magCanvas.height
             );
 
-            // Crosshair
-            magCtx.strokeStyle = 'white';
-            magCtx.lineWidth = 3;
-            magCtx.strokeRect(magCanvas.width/2 - 10, magCanvas.height/2 - 10, 20, 20);
-            magCtx.strokeStyle = 'rgba(0,0,0,0.5)';
+            // 繪製準星 (Crosshair)
+            const centerX = magCanvas.width / 2;
+            const centerY = magCanvas.height / 2;
+            const boxSize = magCanvas.width / zoomSize; // 計算單個像素在放大鏡中的顯示大小
+
+            // 亮色外框
+            magCtx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+            magCtx.lineWidth = 2;
+            magCtx.strokeRect(centerX - boxSize/2, centerY - boxSize/2, boxSize, boxSize);
+            
+            // 深色內框 (確保對比度)
+            magCtx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
             magCtx.lineWidth = 1;
-            magCtx.strokeRect(magCanvas.width/2 - 10, magCanvas.height/2 - 10, 20, 20);
+            magCtx.strokeRect(centerX - boxSize/2, centerY - boxSize/2, boxSize, boxSize);
         }
 
-        // Utility
         function rgbToHex(r, g, b) {
             return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
         }
 
         function copyToClipboard(text) {
-            const el = document.createElement('textarea');
-            el.value = text;
-            document.body.appendChild(el);
-            el.select();
-            document.execCommand('copy');
-            document.body.removeChild(el);
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text);
+            } else {
+                // Fallback
+                const el = document.createElement('textarea');
+                el.value = text;
+                document.body.appendChild(el);
+                el.select();
+                document.execCommand('copy');
+                document.body.removeChild(el);
+            }
         }
 
-        function copyElementText(id) {
+        window.copyElementText = function(id) {
             const val = document.getElementById(id).value;
             if (val !== '---') {
                 copyToClipboard(val);
                 showToast();
             }
+        }
+
+        window.clearHistory = function() {
+            history = [];
+            historyList.innerHTML = '';
         }
 
         function showToast() {
@@ -370,7 +528,7 @@
         function addToHistory(hex) {
             if (history[0] === hex) return;
             history.unshift(hex);
-            if (history.length > 12) history.pop();
+            if (history.length > 10) history.pop(); // 限制數量
             renderHistory();
         }
 
@@ -378,7 +536,7 @@
             historyList.innerHTML = '';
             history.forEach(hex => {
                 const btn = document.createElement('button');
-                btn.className = 'color-card h-8 w-full rounded-lg border border-slate-200 cursor-pointer';
+                btn.className = 'color-card h-8 w-full rounded-md border border-slate-200 cursor-pointer shadow-sm';
                 btn.style.backgroundColor = hex;
                 btn.title = hex;
                 btn.onclick = () => {
