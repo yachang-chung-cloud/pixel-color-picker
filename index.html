@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>圖片色碼辨識工具 (Pro)</title>
+    <title>圖片色碼辨識工具</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
@@ -13,11 +13,6 @@
             font-family: 'Inter', system-ui, -apple-system, sans-serif;
             overflow-x: hidden;
         }
-        
-        /* 
-           外層容器：負責邊框、陰影與固定高度 
-           內部容器(#canvas-container)：負責滾動與背景
-        */
         
         #canvas-container {
             cursor: crosshair;
@@ -31,11 +26,10 @@
             border-color: #3b82f6;
         }
 
-        /* 關鍵修正：確保圖片在 flex 容器中能正確縮放與滾動 */
+        /* 修正點 2：移除這裡的 display: block，避免覆蓋 .hidden */
         #mainCanvas {
             transform-origin: top left;
-            display: block;
-            margin: auto; /* 小圖置中，大圖靠左上 */
+            margin: auto; /* 確保圖片縮小時置中，放大時靠左上 */
         }
 
         .magnifier {
@@ -109,7 +103,7 @@
                         清除
                     </button>
                     
-                    <!-- Zoom Controls (Desktop visible) -->
+                    <!-- Zoom Controls -->
                     <div id="top-zoom-controls" class="hidden md:flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 ml-auto opacity-50 pointer-events-none transition-opacity duration-300">
                         <button onclick="adjustZoom(-0.1)" class="p-1.5 hover:bg-slate-100 rounded-lg text-slate-600">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
@@ -129,11 +123,9 @@
                 </div>
 
                 <!-- Canvas Wrapper Area -->
-                <!-- 外層 Wrapper: 負責高度、邊框、陰影，與定位懸浮工具列 -->
                 <div class="relative rounded-2xl bg-white shadow-xl border border-slate-200 h-[70vh] group">
                     
-                    <!-- Floating Zoom Toolbar (Mobile/Overlay) -->
-                    <!-- 移出 scroll container，使用 absolute 定位在 Wrapper 底部 -->
+                    <!-- Floating Zoom Toolbar -->
                     <div id="overlay-zoom-controls" class="zoom-toolbar absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center gap-2 px-2 py-1.5 rounded-full shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none z-20">
                          <button onclick="adjustZoom(-0.2)" class="p-2 hover:bg-slate-100 rounded-full text-slate-600">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
@@ -145,10 +137,11 @@
                     </div>
 
                     <!-- Scrollable Container -->
-                    <!-- 內部使用 flex + overflow-auto，搭配 children 的 m-auto 實現完美置中與滾動 -->
                     <div id="canvas-container" class="w-full h-full overflow-auto flex relative rounded-2xl">
-                        <div id="drop-zone-text" class="text-slate-400 text-center p-8 m-auto">
-                            <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300 border-2 border-dashed border-slate-200">
+                        
+                        <!-- 修正點 1：文字區塊改為 absolute inset-0，確保永遠垂直水平置中 -->
+                        <div id="drop-zone-text" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 z-0 pointer-events-none">
+                            <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-6 border-2 border-dashed border-slate-200 group-hover:scale-110 transition-transform duration-300">
                                 <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                                 </svg>
@@ -157,8 +150,11 @@
                             <p class="text-sm mt-1">支援滾輪縮放 (Ctrl + 滾輪)</p>
                         </div>
                         
-                        <!-- Canvas 加上 m-auto -->
-                        <canvas id="mainCanvas" class="hidden shadow-sm m-auto"></canvas>
+                        <!-- 
+                          修正點 2 (HTML)：預設加上 hidden。
+                          我們將在 JS 中切換 block/hidden 來控制顯示 
+                        -->
+                        <canvas id="mainCanvas" class="hidden shadow-sm m-auto relative z-10"></canvas>
                     </div>
                 </div>
             </div>
@@ -270,7 +266,6 @@
         // --- File Handling ---
         fileInput.addEventListener('change', (e) => processFile(e.target.files[0]));
         
-        // 拖曳事件綁定在 scroll container 上
         canvasContainer.addEventListener('dragover', (e) => { 
             e.preventDefault(); 
             if (!currentImg) canvasContainer.classList.add('dragover'); 
@@ -305,7 +300,10 @@
             canvas.height = currentImg.height;
             ctx.drawImage(currentImg, 0, 0);
             
+            // 修正點 2 (JS)：明確加入 block 並移除 hidden
             canvas.classList.remove('hidden');
+            canvas.classList.add('block');
+            
             dropZoneText.classList.add('hidden');
             
             topZoomControls.classList.remove('opacity-50', 'pointer-events-none');
@@ -316,7 +314,11 @@
 
         clearBtn.addEventListener('click', () => {
             currentImg = null;
+            
+            // 修正點 2 (JS)：明確加入 hidden 並移除 block
             canvas.classList.add('hidden');
+            canvas.classList.remove('block');
+            
             dropZoneText.classList.remove('hidden');
             fileInput.value = '';
             
