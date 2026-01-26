@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>圖片色碼辨識工具</title>
+    <title>圖片色碼辨識工具 (Pro)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
@@ -11,29 +11,31 @@
         body {
             background-color: #f8fafc;
             font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            overflow-x: hidden; /* 防止頁面水平滾動 */
+            overflow-x: hidden;
         }
+        
+        /* 
+           外層容器：負責邊框、陰影與固定高度 
+           內部容器(#canvas-container)：負責滾動與背景
+        */
         
         #canvas-container {
             cursor: crosshair;
-            height: 70vh; /* 固定高度，讓滾動條出現在容器內 */
-            overflow: auto; /* 允許容器內部滾動 */
-            border: 2px dashed #e2e8f0;
             background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
             background-size: 20px 20px;
-            transition: border-color 0.3s, background-color 0.3s;
-            position: relative;
+            transition: background-color 0.3s;
         }
         
         #canvas-container.dragover {
-            border-color: #3b82f6;
             background-color: #f1f5f9;
+            border-color: #3b82f6;
         }
 
-        /* 確保 Canvas 不會超出容器寬度，除非放大 */
+        /* 關鍵修正：確保圖片在 flex 容器中能正確縮放與滾動 */
         #mainCanvas {
             transform-origin: top left;
-            /* 預設不設寬高，由 JS 控制 */
+            display: block;
+            margin: auto; /* 小圖置中，大圖靠左上 */
         }
 
         .magnifier {
@@ -55,7 +57,6 @@
             box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
         }
 
-        /* Zoom Toolbar */
         .zoom-toolbar {
             backdrop-filter: blur(8px);
             background: rgba(255, 255, 255, 0.9);
@@ -69,6 +70,7 @@
         }
         ::-webkit-scrollbar-track {
             background: #f1f5f9;
+            border-radius: 4px;
         }
         ::-webkit-scrollbar-thumb {
             background: #cbd5e1;
@@ -126,11 +128,13 @@
                     </div>
                 </div>
 
-                <!-- Main Canvas Wrapper -->
-                <div id="canvas-container" class="relative rounded-2xl bg-white shadow-xl flex items-center justify-center">
+                <!-- Canvas Wrapper Area -->
+                <!-- 外層 Wrapper: 負責高度、邊框、陰影，與定位懸浮工具列 -->
+                <div class="relative rounded-2xl bg-white shadow-xl border border-slate-200 h-[70vh] group">
                     
                     <!-- Floating Zoom Toolbar (Mobile/Overlay) -->
-                    <div id="overlay-zoom-controls" class="zoom-toolbar absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center gap-2 px-2 py-1.5 rounded-full shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none z-10">
+                    <!-- 移出 scroll container，使用 absolute 定位在 Wrapper 底部 -->
+                    <div id="overlay-zoom-controls" class="zoom-toolbar absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center gap-2 px-2 py-1.5 rounded-full shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none z-20">
                          <button onclick="adjustZoom(-0.2)" class="p-2 hover:bg-slate-100 rounded-full text-slate-600">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
                         </button>
@@ -140,16 +144,22 @@
                         </button>
                     </div>
 
-                    <div id="drop-zone-text" class="text-slate-400 text-center group p-8">
-                        <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300 border-2 border-dashed border-slate-200">
-                            <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
-                            </svg>
+                    <!-- Scrollable Container -->
+                    <!-- 內部使用 flex + overflow-auto，搭配 children 的 m-auto 實現完美置中與滾動 -->
+                    <div id="canvas-container" class="w-full h-full overflow-auto flex relative rounded-2xl">
+                        <div id="drop-zone-text" class="text-slate-400 text-center p-8 m-auto">
+                            <div class="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300 border-2 border-dashed border-slate-200">
+                                <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                                </svg>
+                            </div>
+                            <p class="text-lg font-semibold text-slate-600">拖放圖片至此</p>
+                            <p class="text-sm mt-1">支援滾輪縮放 (Ctrl + 滾輪)</p>
                         </div>
-                        <p class="text-lg font-semibold text-slate-600">拖放圖片至此</p>
-                        <p class="text-sm mt-1">支援滾輪縮放 (Ctrl + 滾輪)</p>
+                        
+                        <!-- Canvas 加上 m-auto -->
+                        <canvas id="mainCanvas" class="hidden shadow-sm m-auto"></canvas>
                     </div>
-                    <canvas id="mainCanvas" class="hidden shadow-sm"></canvas>
                 </div>
             </div>
 
@@ -252,7 +262,7 @@
         // State Variables
         let currentImg = null;
         let history = [];
-        let scale = 1; // 當前縮放倍率
+        let scale = 1; 
         const SCALE_STEP = 0.1;
         const MIN_SCALE = 0.1;
         const MAX_SCALE = 10.0;
@@ -260,6 +270,7 @@
         // --- File Handling ---
         fileInput.addEventListener('change', (e) => processFile(e.target.files[0]));
         
+        // 拖曳事件綁定在 scroll container 上
         canvasContainer.addEventListener('dragover', (e) => { 
             e.preventDefault(); 
             if (!currentImg) canvasContainer.classList.add('dragover'); 
@@ -290,20 +301,16 @@
         function renderImage() {
             if (!currentImg) return;
             
-            // 設定 Canvas 內部解析度為圖片原始尺寸
             canvas.width = currentImg.width;
             canvas.height = currentImg.height;
             ctx.drawImage(currentImg, 0, 0);
             
-            // 顯示 UI
             canvas.classList.remove('hidden');
             dropZoneText.classList.add('hidden');
             
-            // 啟用縮放控制項
             topZoomControls.classList.remove('opacity-50', 'pointer-events-none');
             overlayZoomControls.classList.remove('opacity-0', 'pointer-events-none');
             
-            // 初始自動適應螢幕
             fitToScreen();
         }
 
@@ -313,7 +320,6 @@
             dropZoneText.classList.remove('hidden');
             fileInput.value = '';
             
-            // 禁用縮放控制項
             topZoomControls.classList.add('opacity-50', 'pointer-events-none');
             overlayZoomControls.classList.add('opacity-0', 'pointer-events-none');
             
@@ -327,7 +333,6 @@
             zoomLevelDisplay.textContent = percentage;
             overlayZoomDisplay.textContent = percentage;
             
-            // 關鍵：只改變 CSS 顯示尺寸，不改變 Canvas 內部像素
             if (currentImg) {
                 canvas.style.width = `${currentImg.width * scale}px`;
                 canvas.style.height = `${currentImg.height * scale}px`;
@@ -352,24 +357,19 @@
         window.fitToScreen = function() {
             if (!currentImg) return;
             const containerRect = canvasContainer.getBoundingClientRect();
-            // 扣除一些 padding
             const wRatio = (containerRect.width - 40) / currentImg.width;
             const hRatio = (containerRect.height - 40) / currentImg.height;
-            const fitScale = Math.min(wRatio, hRatio, 1); // 不超過 1:1
+            const fitScale = Math.min(wRatio, hRatio, 1);
             setScale(fitScale);
         };
 
-        // 滑鼠滾輪縮放 (支援 Ctrl + 滾輪 或 直接滾輪，視需求而定)
         canvasContainer.addEventListener('wheel', (e) => {
             if (!currentImg) return;
-            
-            // 如果按住 Ctrl，執行縮放
             if (e.ctrlKey) {
                 e.preventDefault();
                 const delta = e.deltaY > 0 ? -SCALE_STEP : SCALE_STEP;
                 setScale(scale + delta);
             }
-            // 如果沒有按 Ctrl，這裡保留原生滾動行為
         }, { passive: false });
 
 
@@ -377,10 +377,6 @@
 
         function getMousePos(e) {
             const rect = canvas.getBoundingClientRect();
-            // 這邊的數學很關鍵：
-            // (ClientX - RectLeft) 取得滑鼠在「縮放後」的畫布上的位置
-            // (canvas.width / rect.width) 計算「原始像素」與「顯示像素」的比例
-            // 兩者相乘，就能得到滑鼠對應到圖片原始的哪個 (x, y) 座標
             return {
                 x: Math.floor((e.clientX - rect.left) * (canvas.width / rect.width)),
                 y: Math.floor((e.clientY - rect.top) * (canvas.height / rect.height))
@@ -391,7 +387,6 @@
             if (!currentImg) return;
             const pos = getMousePos(e);
             
-            // 邊界檢查
             if (pos.x < 0 || pos.x >= canvas.width || pos.y < 0 || pos.y >= canvas.height) {
                 magCanvas.style.display = 'none';
                 return;
@@ -401,8 +396,6 @@
             const hex = rgbToHex(pixel[0], pixel[1], pixel[2]);
             
             updateHoverInfo(hex, pixel[0], pixel[1], pixel[2]);
-            
-            // 這裡傳入的是原始座標 (pos.x)，放大鏡會根據原始座標去裁切
             showMagnifier(e.clientX, e.clientY, pos.x, pos.y);
         });
 
@@ -449,37 +442,29 @@
 
         function showMagnifier(clientX, clientY, originalX, originalY) {
             magCanvas.style.display = 'block';
-            
-            // 讓放大鏡跟隨滑鼠，但稍微偏移
             magCanvas.style.left = `${clientX + 20}px`;
             magCanvas.style.top = `${clientY - 80}px`;
 
-            const zoomSize = 9; // 放大鏡內顯示 9x9 的像素區域
-            magCtx.imageSmoothingEnabled = false; // 保持像素化風格
+            const zoomSize = 9; 
+            magCtx.imageSmoothingEnabled = false;
             
-            // 清除背景
             magCtx.fillStyle = '#ffffff';
             magCtx.fillRect(0, 0, magCanvas.width, magCanvas.height);
             
-            // 繪製放大的像素
-            // 這裡直接用 originalX, originalY，所以不受外部 CSS zoom 影響，永遠是清晰的
             magCtx.drawImage(
                 canvas,
                 originalX - (zoomSize/2), originalY - (zoomSize/2), zoomSize, zoomSize,
                 0, 0, magCanvas.width, magCanvas.height
             );
 
-            // 繪製準星 (Crosshair)
             const centerX = magCanvas.width / 2;
             const centerY = magCanvas.height / 2;
-            const boxSize = magCanvas.width / zoomSize; // 計算單個像素在放大鏡中的顯示大小
+            const boxSize = magCanvas.width / zoomSize;
 
-            // 亮色外框
             magCtx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
             magCtx.lineWidth = 2;
             magCtx.strokeRect(centerX - boxSize/2, centerY - boxSize/2, boxSize, boxSize);
             
-            // 深色內框 (確保對比度)
             magCtx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
             magCtx.lineWidth = 1;
             magCtx.strokeRect(centerX - boxSize/2, centerY - boxSize/2, boxSize, boxSize);
@@ -493,7 +478,6 @@
             if (navigator.clipboard) {
                 navigator.clipboard.writeText(text);
             } else {
-                // Fallback
                 const el = document.createElement('textarea');
                 el.value = text;
                 document.body.appendChild(el);
@@ -528,7 +512,7 @@
         function addToHistory(hex) {
             if (history[0] === hex) return;
             history.unshift(hex);
-            if (history.length > 10) history.pop(); // 限制數量
+            if (history.length > 10) history.pop(); 
             renderHistory();
         }
 
